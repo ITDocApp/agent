@@ -1,0 +1,85 @@
+# OUI → vendor. Seed list: `make oui` replaces it with the full IEEE registry (tools/ouigen).
+000000	Xerox
+00000C	Cisco Systems
+000048	Seiko Epson
+00005E	IANA (VRRP)
+000085	Canon
+0000F0	Samsung Electronics
+000393	Apple
+000413	snom technology
+0004F2	Polycom
+00051E	Brocade Communications
+000569	VMware
+00055D	D-Link
+000585	Juniper Networks
+00074D	Zebra Technologies
+00085D	Aastra Telecom
+00089B	QNAP Systems
+00090F	Fortinet
+000B82	Grandstream Networks
+000B86	Aruba Networks
+000C29	VMware
+000E58	Sonos
+001018	Broadcom
+001083	Hewlett-Packard
+001132	Synology
+001349	Zyxel Communications
+00146C	Netgear
+001422	Dell
+001565	Yealink
+00155D	Microsoft (Hyper-V)
+00163E	Xensource
+0017A4	Hewlett-Packard
+0017F2	Apple
+00180A	Cisco Meraki
+00188B	Dell
+001B17	Palo Alto Networks
+001B21	Intel
+001B4F	Avaya
+001B54	Cisco Systems
+001C42	Parallels
+001EC2	Apple
+001F41	Ruckus Wireless
+002000	Lexmark International
+00206B	Konica Minolta
+002590	Super Micro Computer
+002673	Ricoh
+0026CB	Cisco Systems
+00408C	Axis Communications
+005056	VMware
+008077	Brother Industries
+00A098	NetApp
+00A0C5	Zyxel Communications
+00C0B7	American Power Conversion (APC)
+00E02B	Extreme Networks
+00E04C	Realtek Semiconductor
+00E0FC	Huawei Technologies
+0418D6	Ubiquiti
+08001F	Sharp
+080027	Oracle VirtualBox
+0CC47A	Super Micro Computer
+14CC20	TP-Link
+240AC4	Espressif
+246F28	Espressif
+245EBE	QNAP Systems
+24A43C	Ubiquiti
+30AEA4	Espressif
+3C5AB4	Google
+4419B6	Hikvision
+44D9E7	Ubiquiti
+4C5E0C	MikroTik (Routerboard)
+50C7BF	TP-Link
+525400	QEMU/KVM
+788A20	Ubiquiti
+7C2F80	Gigaset
+802AA8	Ubiquiti
+AC1F6B	Super Micro Computer
+ACCC8E	Axis Communications
+B827EB	Raspberry Pi Foundation
+C056E3	Hikvision
+D4CA6D	MikroTik (Routerboard)
+DCA632	Raspberry Pi Trading
+E45F01	Raspberry Pi Trading
+F09FC2	Ubiquiti
+F4F26D	TP-Link
+F4F5D8	Google

@@ -1,0 +1,168 @@
+{
+    "id": "tpl-google-cloud",
+    "protocol": "http",
+    "credential_kind": "service_account",
+    "default_port": 443,
+    "definition": {
+        "options": {
+            "project_id": {
+                "label": "ID progetto (vuoto: tutti i progetti visibili)",
+                "placeholder": "azienda-produzione"
+            }
+        },
+        "hosts": [
+            "oauth2.googleapis.com",
+            "cloudresourcemanager.googleapis.com"
+        ],
+        "auth": {
+            "type": "login",
+            "login": {
+                "url": "https://oauth2.googleapis.com/token",
+                "form": true,
+                "jwt": {
+                    "claims": {
+                        "iss": "{{ credential.username }}",
+                        "scope": "https://www.googleapis.com/auth/cloud-platform.read-only",
+                        "aud": "https://oauth2.googleapis.com/token"
+                    }
+                },
+                "body": {
+                    "grant_type": "urn:ietf:params:oauth:grant-type:jwt-bearer",
+                    "assertion": "{{ login.assertion }}"
+                },
+                "token": {
+                    "body": "access_token"
+                }
+            },
+            "session_headers": {
+                "Authorization": "Bearer {{ session.token }}"
+            }
+        },
+        "steps": [
+            {
+                "id": "projects",
+                "path": "https://cloudresourcemanager.googleapis.com/v1/projects?filter=lifecycleState:ACTIVE&pageSize=500",
+                "select": "projects[].projectId",
+                "paginate": {
+                    "next": "nextPageToken",
+                    "param": "pageToken",
+                    "max_pages": 200
+                },
+                "optional": true
+            },
+            {
+                "id": "instances",
+                "for_each": "(integration.options.project_id && [integration.options.project_id]) || steps.projects",
+                "path": "/compute/v1/projects/{{ item }}/aggregated/instances?maxResults=500",
+                "select": "values(items || `{}`)[].instances[]",
+                "paginate": {
+                    "next": "nextPageToken",
+                    "param": "pageToken",
+                    "max_pages": 200
+                },
+                "flatten": "project",
+                "skip_failed": true
+            },
+            {
+                "id": "networks",
+                "for_each": "(integration.options.project_id && [integration.options.project_id]) || steps.projects",
+                "path": "/compute/v1/projects/{{ item }}/global/networks",
+                "select": "items",
+                "paginate": {
+                    "next": "nextPageToken",
+                    "param": "pageToken",
+                    "max_pages": 200
+                },
+                "flatten": "project",
+                "optional": true
+            },
+            {
+                "id": "subnets",
+                "for_each": "(integration.options.project_id && [integration.options.project_id]) || steps.projects",
+                "path": "/compute/v1/projects/{{ item }}/aggregated/subnetworks?maxResults=500",
+                "select": "values(items || `{}`)[].subnetworks[]",
+                "paginate": {
+                    "next": "nextPageToken",
+                    "param": "pageToken",
+                    "max_pages": 200
+                },
+                "flatten": "project",
+                "optional": true
+            }
+        ],
+        "inventory": {
+            "virtual_machines": {
+                "from": "steps.instances",
+                "fields": {
+                    "key": {
+                        "value": "item.id",
+                        "format": "gcp:{}"
+                    },
+                    "name": "item.name",
+                    "hostname": "item.hostname || item.name",
+                    "disk_gb": "item.disks[?boot].diskSizeGb | [0]",
+                    "os_name": {
+                        "value": "item.disks[?boot].licenses[0] | [0]",
+                        "regex": "/licenses/([^/]+)$"
+                    },
+                    "power_state": {
+                        "value": "item.status",
+                        "map": {
+                            "RUNNING": "running",
+                            "PROVISIONING": "running",
+                            "STAGING": "running",
+                            "STOPPING": "stopped",
+                            "STOPPED": "stopped",
+                            "TERMINATED": "stopped",
+                            "SUSPENDED": "stopped"
+                        },
+                        "default": "unknown"
+                    }
+                }
+            },
+            "networks": {
+                "from": "steps.networks",
+                "fields": {
+                    "key": {
+                        "value": "item.selfLink",
+                        "regex": "/projects/(.+)$",
+                        "lower": true,
+                        "format": "gcp:{}"
+                    },
+                    "name": "item.name",
+                    "address_space": "item.IPv4Range",
+                    "facts": {
+                        "project": "item.project",
+                        "routing_mode": "item.routingConfig.routingMode"
+                    }
+                }
+            },
+            "subnets": {
+                "from": "steps.subnets",
+                "fields": {
+                    "key": {
+                        "value": "item.selfLink",
+                        "regex": "/projects/(.+)$",
+                        "lower": true,
+                        "format": "gcp:{}"
+                    },
+                    "network_key": {
+                        "value": "item.network",
+                        "regex": "/projects/(.+)$",
+                        "lower": true,
+                        "format": "gcp:{}"
+                    },
+                    "name": "item.name",
+                    "prefix": "item.ipCidrRange",
+                    "gateway": "item.gatewayAddress",
+                    "facts": {
+                        "region": {
+                            "value": "item.region",
+                            "regex": "/regions/([^/]+)$"
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

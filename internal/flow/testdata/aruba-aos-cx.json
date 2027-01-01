@@ -1,0 +1,139 @@
+{
+    "id": "tpl-aruba-aos-cx",
+    "protocol": "http",
+    "credential_kind": "username_password",
+    "default_port": 443,
+    "definition": {
+        "auth": {
+            "type": "login",
+            "login": {
+                "path": "/rest/v10.09/login",
+                "form": true,
+                "body": {
+                    "username": "{{ credential.username }}",
+                    "password": "{{ credential.secret.password }}"
+                },
+                "headers": {
+                    "x-use-csrf-token": "true"
+                },
+                "token": {
+                    "cookie": "id",
+                    "header": "X-Csrf-Token"
+                }
+            },
+            "session_headers": {
+                "Cookie": "id={{ session.cookie }}",
+                "X-Csrf-Token": "{{ session.token }}"
+            },
+            "logout": {
+                "path": "/rest/v10.09/logout"
+            }
+        },
+        "steps": [
+            {
+                "id": "system",
+                "path": "/rest/v10.09/system?attributes=hostname,platform_name,software_version"
+            },
+            {
+                "id": "chassis",
+                "path": "/rest/v10.09/system/subsystems/chassis,1?attributes=product_info",
+                "optional": true
+            },
+            {
+                "id": "interfaces",
+                "path": "/rest/v10.09/system/interfaces?depth=2&attributes=name,description,admin_state,link_state,link_speed,vlan_mode,vlan_tag,vlan_trunks"
+            },
+            {
+                "id": "vlans",
+                "path": "/rest/v10.09/system/vlans?depth=2&attributes=id,name",
+                "optional": true
+            },
+            {
+                "id": "lldp",
+                "for_each": "values(steps.interfaces)[?contains(name, '/') && link_state == 'up'].name",
+                "path": "/rest/v10.09/system/interfaces/{{ item }}/lldp_neighbors?depth=2",
+                "select": "values(@)",
+                "flatten": "local_port",
+                "optional": true
+            }
+        ],
+        "inventory": {
+            "network_devices": {
+                "from": "[steps.system]",
+                "fields": {
+                    "key": {
+                        "template": "aoscx:{{ integration.endpoint }}"
+                    },
+                    "name": "item.hostname",
+                    "hostname": "item.hostname",
+                    "ip_address": {
+                        "value": "integration.endpoint",
+                        "regex": "^https?://([0-9.]+)"
+                    },
+                    "manufacturer": {
+                        "template": "HPE Aruba Networking"
+                    },
+                    "model": "steps.chassis.product_info.product_name || item.platform_name",
+                    "serial_number": "steps.chassis.product_info.serial_number",
+                    "os_name": {
+                        "value": "item.software_version",
+                        "format": "AOS-CX {}"
+                    },
+                    "facts": {
+                        "platform": "item.platform_name",
+                        "part_number": "steps.chassis.product_info.part_number"
+                    }
+                },
+                "interfaces": {
+                    "from": "values(steps.interfaces)[?contains(name, '/')]",
+                    "fields": {
+                        "key": "item.name",
+                        "description": "item.description",
+                        "enabled": "item.admin_state",
+                        "oper_up": "item.link_state",
+                        "speed_mbps": {
+                            "value": "item.link_speed",
+                            "when": "item.link_speed > `0`",
+                            "divide": 1000000,
+                            "round": true
+                        },
+                        "mode": {
+                            "value": "item.vlan_mode",
+                            "map": {
+                                "access": "access",
+                                "native-untagged": "trunk",
+                                "native-tagged": "trunk"
+                            },
+                            "map_only": true
+                        },
+                        "untagged_vlan": "item.vlan_tag.id || keys(item.vlan_tag || `{}`)[0]",
+                        "tagged_vlans": {
+                            "value": "keys(item.vlan_trunks || `{}`)",
+                            "when": "item.vlan_mode != 'access'"
+                        }
+                    }
+                },
+                "vlans": {
+                    "from": "values(steps.vlans || `{}`)",
+                    "fields": {
+                        "key": "item.id",
+                        "name": "item.name"
+                    }
+                },
+                "neighbors": {
+                    "from": "steps.lldp",
+                    "fields": {
+                        "key": "item.local_port",
+                        "remote_name": "item.neighbor_info.chassis_name",
+                        "remote_port": "item.neighbor_info.port_description || item.port_id",
+                        "chassis_id": "item.chassis_id",
+                        "remote_ip": {
+                            "value": "item.neighbor_info.mgmt_ip_list",
+                            "regex": "^([^,]+)"
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,121 @@
+{
+    "id": "tpl-aws",
+    "protocol": "http",
+    "credential_kind": "aws_access_key",
+    "default_port": 443,
+    "definition": {
+        "hosts": [
+            "ec2.*.amazonaws.com"
+        ],
+        "auth": {
+            "type": "aws_sigv4",
+            "aws": {
+                "service": "ec2"
+            }
+        },
+        "steps": [
+            {
+                "id": "regions",
+                "path": "/?Action=DescribeRegions&Version=2016-11-15",
+                "select": "DescribeRegionsResponse.regionInfo.item[].regionName"
+            },
+            {
+                "id": "instances",
+                "for_each": "steps.regions",
+                "path": "https://ec2.{{ item }}.amazonaws.com/?Action=DescribeInstances&Version=2016-11-15&MaxResults=500",
+                "select": "DescribeInstancesResponse.reservationSet.item[].instancesSet.item[]",
+                "paginate": {
+                    "next": "DescribeInstancesResponse.nextToken",
+                    "param": "NextToken",
+                    "max_pages": 200
+                },
+                "flatten": "region"
+            },
+            {
+                "id": "vpcs",
+                "for_each": "steps.regions",
+                "path": "https://ec2.{{ item }}.amazonaws.com/?Action=DescribeVpcs&Version=2016-11-15&MaxResults=500",
+                "select": "DescribeVpcsResponse.vpcSet.item",
+                "paginate": {
+                    "next": "DescribeVpcsResponse.nextToken",
+                    "param": "NextToken",
+                    "max_pages": 200
+                },
+                "flatten": "region",
+                "optional": true
+            },
+            {
+                "id": "subnets",
+                "for_each": "steps.regions",
+                "path": "https://ec2.{{ item }}.amazonaws.com/?Action=DescribeSubnets&Version=2016-11-15&MaxResults=500",
+                "select": "DescribeSubnetsResponse.subnetSet.item",
+                "paginate": {
+                    "next": "DescribeSubnetsResponse.nextToken",
+                    "param": "NextToken",
+                    "max_pages": 200
+                },
+                "flatten": "region",
+                "optional": true
+            }
+        ],
+        "inventory": {
+            "virtual_machines": {
+                "from": "steps.instances",
+                "where": "item.instanceState.name != 'terminated'",
+                "fields": {
+                    "key": {
+                        "value": "item.instanceId",
+                        "format": "aws:{}"
+                    },
+                    "name": "(item.tagSet.item[?key=='Name'].value | [0]) || item.instanceId",
+                    "hostname": "item.privateDnsName",
+                    "os_name": "item.platformDetails",
+                    "power_state": {
+                        "value": "item.instanceState.name",
+                        "map": {
+                            "running": "running",
+                            "pending": "running",
+                            "stopping": "stopped",
+                            "stopped": "stopped",
+                            "shutting-down": "stopped"
+                        },
+                        "default": "unknown"
+                    }
+                }
+            },
+            "networks": {
+                "from": "steps.vpcs",
+                "fields": {
+                    "key": {
+                        "value": "item.vpcId",
+                        "format": "aws:{}"
+                    },
+                    "name": "(item.tagSet.item[?key=='Name'].value | [0]) || item.vpcId",
+                    "address_space": "item.cidrBlockAssociationSet.item[].cidrBlock",
+                    "region": "item.region",
+                    "facts": {
+                        "default": "item.isDefault"
+                    }
+                }
+            },
+            "subnets": {
+                "from": "steps.subnets",
+                "fields": {
+                    "key": {
+                        "value": "item.subnetId",
+                        "format": "aws:{}"
+                    },
+                    "network_key": {
+                        "value": "item.vpcId",
+                        "format": "aws:{}"
+                    },
+                    "name": "(item.tagSet.item[?key=='Name'].value | [0]) || item.subnetId",
+                    "prefix": "item.cidrBlock",
+                    "facts": {
+                        "zone": "item.availabilityZone"
+                    }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,156 @@
+{
+    "id": "tpl-proxmox-ve",
+    "protocol": "http",
+    "credential_kind": "api_token",
+    "default_port": 8006,
+    "definition": {
+        "auth": {
+            "type": "header",
+            "headers": {
+                "Authorization": "PVEAPIToken={{ credential.username }}={{ credential.secret.token }}"
+            }
+        },
+        "steps": [
+            {
+                "id": "status",
+                "path": "/api2/json/cluster/status",
+                "select": "data"
+            },
+            {
+                "id": "vms",
+                "path": "/api2/json/cluster/resources?type=vm",
+                "select": "data[?template != `1` && (type == 'qemu' || type == 'lxc')]"
+            },
+            {
+                "id": "node_status",
+                "for_each": "steps.status[?type == 'node']",
+                "path": "/api2/json/nodes/{{ item.name }}/status",
+                "select": "data",
+                "optional": true
+            },
+            {
+                "id": "vm_config",
+                "for_each": "steps.vms",
+                "path": "/api2/json/nodes/{{ item.node }}/{{ item.type }}/{{ to_string(item.vmid) }}/config",
+                "select": "data",
+                "optional": true
+            }
+        ],
+        "vars": {
+            "cluster_name": "steps.status[?type == 'cluster'].name | [0]",
+            "namespace": {
+                "value": "(steps.status[?type == 'cluster'].name | [0]) || (steps.status[?type == 'node'].name | sort(@) | [0])",
+                "lower": true
+            }
+        },
+        "inventory": {
+            "clusters": {
+                "from": "steps.status[?type == 'cluster']",
+                "fields": {
+                    "key": {
+                        "template": "pve:{{ vars.namespace }}:cluster"
+                    },
+                    "name": "item.name",
+                    "management_url": "integration.endpoint"
+                }
+            },
+            "hosts": {
+                "from": "steps.status[?type == 'node']",
+                "fields": {
+                    "key": {
+                        "template": "pve:{{ vars.namespace }}:node:{{ item.name }}"
+                    },
+                    "cluster_key": {
+                        "template": "pve:{{ vars.namespace }}:cluster",
+                        "when": "vars.cluster_name"
+                    },
+                    "name": "item.name",
+                    "hostname": "item.name",
+                    "ip_address": "item.ip",
+                    "os_name": {
+                        "value": "each.node_status.pveversion",
+                        "regex": "pve-manager/([^/]+)",
+                        "format": "Proxmox VE {}"
+                    },
+                    "facts": {
+                        "cpu_model": "each.node_status.cpuinfo.model",
+                        "cpu_threads": "each.node_status.cpuinfo.cpus",
+                        "memory_mb": {
+                            "value": "each.node_status.memory.total",
+                            "divide": 1048576,
+                            "round": true
+                        }
+                    }
+                }
+            },
+            "virtual_machines": {
+                "from": "steps.vms",
+                "fields": {
+                    "key": {
+                        "template": "pve:{{ vars.namespace }}:vm:{{ to_string(item.vmid) }}"
+                    },
+                    "host_key": {
+                        "template": "pve:{{ vars.namespace }}:node:{{ item.node }}"
+                    },
+                    "cluster_key": {
+                        "template": "pve:{{ vars.namespace }}:cluster",
+                        "when": "vars.cluster_name"
+                    },
+                    "name": "item.name || to_string(item.vmid)",
+                    "hostname": "each.vm_config.hostname",
+                    "uuid": {
+                        "value": "each.vm_config.smbios1",
+                        "regex": "uuid=([0-9a-fA-F-]{36})",
+                        "lower": true
+                    },
+                    "vcpus": {
+                        "value": "item.maxcpu",
+                        "when": "item.maxcpu > `0`",
+                        "round": true
+                    },
+                    "memory_mb": {
+                        "value": "item.maxmem",
+                        "when": "item.maxmem > `0`",
+                        "divide": 1048576,
+                        "round": true
+                    },
+                    "disk_gb": {
+                        "value": "item.maxdisk",
+                        "when": "item.maxdisk > `0`",
+                        "divide": 1073741824,
+                        "round": true
+                    },
+                    "power_state": {
+                        "value": "item.status",
+                        "map": {
+                            "running": "running",
+                            "stopped": "stopped",
+                            "paused": "suspended",
+                            "suspended": "suspended"
+                        },
+                        "map_only": true,
+                        "default": "unknown"
+                    },
+                    "os_name": {
+                        "value": "each.vm_config.ostype",
+                        "map": {
+                            "l26": "Linux",
+                            "l24": "Linux",
+                            "win11": "Windows",
+                            "win10": "Windows",
+                            "win8": "Windows",
+                            "win7": "Windows",
+                            "wvista": "Windows",
+                            "wxp": "Windows",
+                            "w2k": "Windows",
+                            "w2k3": "Windows",
+                            "w2k8": "Windows",
+                            "solaris": "Solaris",
+                            "other": null
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,178 @@
+{
+    "id": "tpl-aruba-aos-s",
+    "protocol": "http",
+    "credential_kind": "username_password",
+    "default_port": 443,
+    "definition": {
+        "auth": {
+            "type": "login",
+            "login": {
+                "path": "/rest/v3/login-sessions",
+                "body": {
+                    "userName": "{{ credential.username }}",
+                    "password": "{{ credential.secret.password }}"
+                },
+                "token": {
+                    "body": "cookie"
+                }
+            },
+            "session_headers": {
+                "Cookie": "{{ session.token }}"
+            },
+            "logout": {
+                "path": "/rest/v3/login-sessions",
+                "method": "DELETE"
+            }
+        },
+        "steps": [
+            {
+                "id": "system",
+                "path": "/rest/v3/system"
+            },
+            {
+                "id": "status",
+                "path": "/rest/v3/system/status",
+                "optional": true
+            },
+            {
+                "id": "switch",
+                "path": "/rest/v3/system/status/switch",
+                "optional": true
+            },
+            {
+                "id": "ports",
+                "path": "/rest/v3/ports",
+                "select": "port_element"
+            },
+            {
+                "id": "statistics",
+                "path": "/rest/v3/port-statistics",
+                "select": "port_statistics_element",
+                "optional": true
+            },
+            {
+                "id": "vlans",
+                "path": "/rest/v3/vlans",
+                "select": "vlan_element",
+                "optional": true
+            },
+            {
+                "id": "vlans_ports",
+                "path": "/rest/v3/vlans-ports",
+                "select": "vlan_port_element",
+                "optional": true
+            },
+            {
+                "id": "lldp",
+                "path": "/rest/v3/lldp/remote-device",
+                "select": "lldp_remote_device_element",
+                "optional": true
+            }
+        ],
+        "inventory": {
+            "network_devices": {
+                "from": "[steps.system]",
+                "fields": {
+                    "key": {
+                        "template": "aoss:{{ integration.endpoint }}"
+                    },
+                    "name": "item.name",
+                    "hostname": "item.name",
+                    "ip_address": {
+                        "value": "integration.endpoint",
+                        "regex": "^https?://([0-9.]+)"
+                    },
+                    "manufacturer": {
+                        "template": "HPE Aruba Networking"
+                    },
+                    "model": "steps.switch.product_name || steps.status.product_model",
+                    "serial_number": "steps.status.serial_number",
+                    "os_name": {
+                        "value": "steps.status.firmware_version",
+                        "format": "ArubaOS-Switch {}"
+                    },
+                    "facts": {
+                        "product_number": "steps.switch.product_number",
+                        "hardware_revision": "steps.status.hardware_revision"
+                    }
+                },
+                "interfaces": {
+                    "from": "steps.ports",
+                    "fields": {
+                        "key": "item.id",
+                        "description": "item.name",
+                        "enabled": "item.is_port_enabled",
+                        "oper_up": "item.is_port_up",
+                        "speed_mbps": {
+                            "value": "item.id",
+                            "lookup": [
+                                {
+                                    "in": "steps.statistics",
+                                    "key": "id",
+                                    "select": "port_speed_mbps > `0` && port_speed_mbps || `null`"
+                                }
+                            ]
+                        },
+                        "mode": {
+                            "value": "item.id",
+                            "lookup": [
+                                {
+                                    "in": "steps.vlans_ports[?port_mode == 'POM_TAGGED_STATIC']",
+                                    "key": "port_id",
+                                    "select": "port_mode"
+                                }
+                            ],
+                            "map": {
+                                "POM_TAGGED_STATIC": "trunk"
+                            },
+                            "map_only": true,
+                            "default": "access"
+                        },
+                        "untagged_vlan": {
+                            "value": "item.id",
+                            "lookup": [
+                                {
+                                    "in": "steps.vlans_ports[?port_mode == 'POM_UNTAGGED']",
+                                    "key": "port_id",
+                                    "select": "vlan_id"
+                                }
+                            ]
+                        },
+                        "tagged_vlans": {
+                            "value": "item.id",
+                            "lookup": [
+                                {
+                                    "in": "steps.vlans_ports[?port_mode == 'POM_TAGGED_STATIC']",
+                                    "key": "port_id",
+                                    "select": "vlan_id",
+                                    "all": true
+                                }
+                            ]
+                        },
+                        "lag": {
+                            "value": "item.trunk_group",
+                            "when": "item.trunk_group != ''"
+                        }
+                    }
+                },
+                "vlans": {
+                    "from": "steps.vlans",
+                    "fields": {
+                        "key": "item.vlan_id",
+                        "name": "item.name"
+                    }
+                },
+                "neighbors": {
+                    "from": "steps.lldp",
+                    "fields": {
+                        "key": "item.local_port",
+                        "remote_name": "item.system_name",
+                        "remote_port": "item.port_description || item.port_id",
+                        "chassis_id": "item.chassis_id",
+                        "remote_ip": "item.remote_management_address[0].address"
+                    }
+                }
+            }
+        }
+    }
+}

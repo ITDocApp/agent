@@ -1,0 +1,154 @@
+{
+    "id": "tpl-vmware-vcenter",
+    "protocol": "http",
+    "credential_kind": "username_password",
+    "default_port": 443,
+    "definition": {
+        "auth": {
+            "type": "login",
+            "login": {
+                "path": "/api/session",
+                "basic": true,
+                "token": {
+                    "body": "@"
+                }
+            },
+            "session_headers": {
+                "vmware-api-session-id": "{{ session.token }}"
+            }
+        },
+        "steps": [
+            {
+                "id": "clusters",
+                "path": "/api/vcenter/cluster"
+            },
+            {
+                "id": "hosts",
+                "path": "/api/vcenter/host"
+            },
+            {
+                "id": "cluster_hosts",
+                "for_each": "steps.clusters",
+                "path": "/api/vcenter/host?clusters={{ item.cluster }}",
+                "flatten": "cluster_ref",
+                "optional": true
+            },
+            {
+                "id": "vms",
+                "for_each": "steps.hosts",
+                "path": "/api/vcenter/vm?hosts={{ item.host }}",
+                "flatten": "host_ref"
+            },
+            {
+                "id": "vm_detail",
+                "for_each": "steps.vms",
+                "path": "/api/vcenter/vm/{{ item.vm }}",
+                "optional": true
+            },
+            {
+                "id": "vm_guest",
+                "for_each": "steps.vms",
+                "path": "/api/vcenter/vm/{{ item.vm }}/guest/identity",
+                "optional": true
+            }
+        ],
+        "vars": {
+            "namespace": {
+                "value": "integration.endpoint",
+                "regex": "^https://([^/]+)",
+                "lower": true
+            }
+        },
+        "inventory": {
+            "clusters": {
+                "from": "steps.clusters",
+                "fields": {
+                    "key": {
+                        "template": "vc:{{ vars.namespace }}:cluster:{{ item.cluster }}"
+                    },
+                    "name": "item.name",
+                    "management_url": "integration.endpoint",
+                    "facts": {
+                        "ha_enabled": "item.ha_enabled",
+                        "drs_enabled": "item.drs_enabled"
+                    }
+                }
+            },
+            "hosts": {
+                "from": "steps.hosts",
+                "fields": {
+                    "key": {
+                        "template": "vc:{{ vars.namespace }}:host:{{ item.host }}"
+                    },
+                    "cluster_key": {
+                        "value": "item.host",
+                        "lookup": [
+                            {
+                                "in": "steps.cluster_hosts",
+                                "key": "host",
+                                "select": "cluster_ref.cluster"
+                            }
+                        ],
+                        "format": "vc:{{ vars.namespace }}:cluster:{}"
+                    },
+                    "name": "item.name",
+                    "hostname": "item.name",
+                    "os_name": {
+                        "template": "VMware ESXi"
+                    },
+                    "facts": {
+                        "connection_state": "item.connection_state",
+                        "power_state": "item.power_state"
+                    }
+                }
+            },
+            "virtual_machines": {
+                "from": "steps.vms",
+                "fields": {
+                    "key": {
+                        "template": "vc:{{ vars.namespace }}:vm:{{ item.vm }}"
+                    },
+                    "host_key": {
+                        "template": "vc:{{ vars.namespace }}:host:{{ item.host_ref.host }}"
+                    },
+                    "cluster_key": {
+                        "value": "item.host_ref.host",
+                        "lookup": [
+                            {
+                                "in": "steps.cluster_hosts",
+                                "key": "host",
+                                "select": "cluster_ref.cluster"
+                            }
+                        ],
+                        "format": "vc:{{ vars.namespace }}:cluster:{}"
+                    },
+                    "name": "item.name",
+                    "hostname": "each.vm_guest.host_name",
+                    "uuid": {
+                        "value": "each.vm_detail.identity.instance_uuid",
+                        "lower": true
+                    },
+                    "vcpus": "each.vm_detail.cpu.count || item.cpu_count",
+                    "memory_mb": "each.vm_detail.memory.size_MiB || item.memory_size_MiB",
+                    "disk_gb": {
+                        "value": "sum(values(each.vm_detail.disks || `{}`)[].capacity)",
+                        "when": "each.vm_detail.disks",
+                        "divide": 1073741824,
+                        "round": true
+                    },
+                    "power_state": {
+                        "value": "item.power_state",
+                        "map": {
+                            "POWERED_ON": "running",
+                            "POWERED_OFF": "stopped",
+                            "SUSPENDED": "suspended"
+                        },
+                        "map_only": true,
+                        "default": "unknown"
+                    },
+                    "os_name": "each.vm_guest.full_name.default_message || each.vm_detail.guest_OS"
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# Everything CI checks: run it before every commit.
+#
+#   scripts/check            format, vet and all tests
+#   scripts/check --fix      format the code first
+#   scripts/check ./internal/discovery/...   only some packages
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+fix=0
+pkgs=()
+for arg in "$@"; do
+    case "$arg" in
+        --fix) fix=1 ;;
+        *) pkgs+=("$arg") ;;
+    esac
+done
+[ "${#pkgs[@]}" -gt 0 ] || pkgs=(./...)
+
+step() { printf '\n\033[1m== %s\033[0m\n' "$*"; }
+
+step "Format"
+if [ "$fix" = 1 ]; then
+    gofmt -w .
+else
+    unformatted="$(gofmt -l .)"
+    if [ -n "$unformatted" ]; then
+        echo "not formatted (run scripts/check --fix):"; echo "$unformatted"; exit 1
+    fi
+fi
+
+step "Vet"
+go vet "${pkgs[@]}"
+
+step "Tests"
+# The race detector needs cgo; without a C compiler the tests run without it.
+if [ "$(go env CGO_ENABLED)" = 1 ] && command -v "$(go env CC)" >/dev/null 2>&1; then
+    go test -race "${pkgs[@]}"
+else
+    go test "${pkgs[@]}"
+fi
+
+printf '\n\033[1;32mAll checks passed.\033[0m\n'

@@ -1,0 +1,3 @@
+dist/
+# Release signing key: never in the repository.
+*.key

@@ -1,0 +1,119 @@
+{
+    "id": "tpl-cisco-ios-ssh",
+    "protocol": "ssh",
+    "credential_kind": "ssh",
+    "default_port": 22,
+    "definition": {
+        "steps": [
+            {
+                "id": "version",
+                "command": "cisco_show_version",
+                "parse": {
+                    "regex": "^(?:(?P<hostname>\\S+) uptime is|.*Software.*Version (?P<version>[^, ]+)|Processor board ID (?P<serial>\\S+)|[Cc]isco (?P<model>\\S+) \\(.*\\) processor)"
+                }
+            },
+            {
+                "id": "interfaces",
+                "command": "cisco_show_interfaces_status",
+                "parse": {
+                    "regex": "^(?P<port>(?:Gi|Te|Fa|Tw|Fo|Hu|Twe|Eth|Po|Ap)[0-9]\\S*)\\s+(?P<name>.*?)\\s*(?P<status>connected|notconnect|disabled|err-disabled|inactive|suspended|monitoring|sfpAbsent|xcvrAbsent|noOperMem)\\s+(?P<vlan>\\S+)\\s+(?P<duplex>\\S+)\\s+(?P<speed>\\S+)"
+                }
+            },
+            {
+                "id": "vlans",
+                "command": "cisco_show_vlan_brief",
+                "parse": {
+                    "regex": "^(?P<vid>[0-9]{1,4})\\s+(?P<name>\\S+)\\s+(?P<status>active|act/lshut|suspended|act/unsup)"
+                },
+                "optional": true
+            },
+            {
+                "id": "lldp",
+                "command": "cisco_show_lldp_neighbors",
+                "parse": {
+                    "regex": "^(?P<device>\\S+)\\s+(?P<local>(?:Gi|Te|Fa|Tw|Fo|Hu|Twe|Eth|Po|Ap)[0-9]\\S*)\\s+(?P<hold>[0-9]+)\\s+(?P<capability>\\S*)\\s+(?P<port>\\S+)\\s*$"
+                },
+                "optional": true
+            }
+        ],
+        "inventory": {
+            "network_devices": {
+                "from": "[steps]",
+                "fields": {
+                    "key": {
+                        "template": "ios:{{ integration.endpoint }}"
+                    },
+                    "name": "item.version[?hostname].hostname | [0]",
+                    "hostname": "item.version[?hostname].hostname | [0]",
+                    "ip_address": {
+                        "value": "integration.endpoint",
+                        "regex": "^ssh://([0-9.]+):"
+                    },
+                    "manufacturer": {
+                        "template": "Cisco"
+                    },
+                    "model": "item.version[?model].model | [0]",
+                    "serial_number": "item.version[?serial].serial | [0]",
+                    "os_name": {
+                        "value": "item.version[?version].version | [0]",
+                        "format": "Cisco IOS {}"
+                    }
+                },
+                "interfaces": {
+                    "from": "steps.interfaces",
+                    "fields": {
+                        "key": "item.port",
+                        "description": "item.name",
+                        "enabled": {
+                            "value": "item.status",
+                            "map": {
+                                "disabled": "down"
+                            },
+                            "map_only": true,
+                            "default": "up"
+                        },
+                        "oper_up": {
+                            "value": "item.status",
+                            "map": {
+                                "connected": "up"
+                            },
+                            "map_only": true,
+                            "default": "down"
+                        },
+                        "mode": {
+                            "value": "item.vlan",
+                            "map": {
+                                "trunk": "trunk"
+                            },
+                            "map_only": true,
+                            "default": "access"
+                        },
+                        "untagged_vlan": {
+                            "value": "item.vlan",
+                            "regex": "^([0-9]+)$"
+                        },
+                        "speed_mbps": {
+                            "value": "item.speed",
+                            "regex": "^(?:a-)?([0-9]+)$"
+                        }
+                    }
+                },
+                "vlans": {
+                    "from": "steps.vlans",
+                    "fields": {
+                        "key": "item.vid",
+                        "name": "item.name"
+                    }
+                },
+                "neighbors": {
+                    "from": "steps.lldp",
+                    "fields": {
+                        "key": "item.local",
+                        "remote_name": "item.device",
+                        "remote_port": "item.port"
+                    }
+                }
+            }
+        }
+    }
+}

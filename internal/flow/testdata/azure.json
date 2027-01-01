@@ -1,0 +1,133 @@
+{
+    "id": "tpl-azure",
+    "protocol": "http",
+    "credential_kind": "oauth_client",
+    "default_port": 443,
+    "definition": {
+        "hosts": [
+            "login.microsoftonline.com"
+        ],
+        "auth": {
+            "type": "login",
+            "login": {
+                "url": "https://login.microsoftonline.com/{{ credential.options.tenant_id }}/oauth2/v2.0/token",
+                "form": true,
+                "body": {
+                    "grant_type": "client_credentials",
+                    "client_id": "{{ credential.username }}",
+                    "client_secret": "{{ credential.secret.client_secret }}",
+                    "scope": "https://management.azure.com/.default"
+                },
+                "token": {
+                    "body": "access_token"
+                }
+            },
+            "session_headers": {
+                "Authorization": "Bearer {{ session.token }}"
+            }
+        },
+        "steps": [
+            {
+                "id": "subscriptions",
+                "path": "/subscriptions?api-version=2022-12-01",
+                "select": "value",
+                "paginate": {
+                    "next": "nextLink",
+                    "max_pages": 200
+                }
+            },
+            {
+                "id": "vms",
+                "for_each": "steps.subscriptions[?state == 'Enabled'].subscriptionId",
+                "path": "/subscriptions/{{ item }}/providers/Microsoft.Compute/virtualMachines?api-version=2024-07-01&statusOnly=true",
+                "select": "value",
+                "paginate": {
+                    "next": "nextLink",
+                    "max_pages": 200
+                },
+                "flatten": "subscription"
+            },
+            {
+                "id": "vnets",
+                "for_each": "steps.subscriptions[?state == 'Enabled'].subscriptionId",
+                "path": "/subscriptions/{{ item }}/providers/Microsoft.Network/virtualNetworks?api-version=2024-05-01",
+                "select": "value",
+                "paginate": {
+                    "next": "nextLink",
+                    "max_pages": 200
+                },
+                "flatten": "subscription",
+                "optional": true
+            }
+        ],
+        "inventory": {
+            "virtual_machines": {
+                "from": "steps.vms",
+                "fields": {
+                    "key": {
+                        "value": "item.id",
+                        "lower": true,
+                        "format": "azure:{}"
+                    },
+                    "name": "item.name",
+                    "hostname": "item.properties.osProfile.computerName",
+                    "uuid": "item.properties.vmId",
+                    "disk_gb": "item.properties.storageProfile.osDisk.diskSizeGB",
+                    "os_name": {
+                        "template": "{{ item.properties.storageProfile.imageReference.offer || item.properties.storageProfile.osDisk.osType }} {{ item.properties.storageProfile.imageReference.sku }}"
+                    },
+                    "power_state": {
+                        "value": "item.properties.instanceView.statuses[?starts_with(code, 'PowerState/')].code | [0]",
+                        "map": {
+                            "PowerState/running": "running",
+                            "PowerState/starting": "running",
+                            "PowerState/stopping": "running",
+                            "PowerState/stopped": "stopped",
+                            "PowerState/deallocated": "stopped",
+                            "PowerState/deallocating": "stopped"
+                        },
+                        "default": "unknown"
+                    }
+                }
+            },
+            "networks": {
+                "from": "steps.vnets",
+                "fields": {
+                    "key": {
+                        "value": "item.id",
+                        "lower": true,
+                        "format": "azure:{}"
+                    },
+                    "name": "item.name",
+                    "address_space": "item.properties.addressSpace.addressPrefixes",
+                    "region": "item.location",
+                    "facts": {
+                        "subscription": "item.subscription",
+                        "resource_group": {
+                            "value": "item.id",
+                            "regex": "/resourceGroups/([^/]+)/"
+                        }
+                    }
+                }
+            },
+            "subnets": {
+                "from": "steps.vnets[].properties.subnets[]",
+                "fields": {
+                    "key": {
+                        "value": "item.id",
+                        "lower": true,
+                        "format": "azure:{}"
+                    },
+                    "network_key": {
+                        "value": "item.id",
+                        "regex": "^(.+)/subnets/[^/]+$",
+                        "lower": true,
+                        "format": "azure:{}"
+                    },
+                    "name": "item.name",
+                    "prefix": "item.properties.addressPrefix || item.properties.addressPrefixes[0]"
+                }
+            }
+        }
+    }
+}

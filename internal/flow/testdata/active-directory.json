@@ -1,0 +1,125 @@
+{
+    "id": "tpl-active-directory",
+    "protocol": "ldap",
+    "credential_kind": "username_password",
+    "default_port": 636,
+    "definition": {
+        "options": {
+            "base_dn": {
+                "label": "Base DN",
+                "placeholder": "OU=Sede,DC=azienda,DC=local (vuoto: tutto il dominio)"
+            }
+        },
+        "steps": [
+            {
+                "id": "users",
+                "search": {
+                    "base": "{{ integration.options.base_dn }}",
+                    "filter": "(&(objectCategory=person)(objectClass=user)(!(isCriticalSystemObject=TRUE)))",
+                    "attributes": [
+                        "objectSid",
+                        "objectGUID",
+                        "sAMAccountName",
+                        "userPrincipalName",
+                        "givenName",
+                        "sn",
+                        "displayName",
+                        "mail",
+                        "telephoneNumber",
+                        "mobile",
+                        "title",
+                        "department",
+                        "company",
+                        "employeeID",
+                        "employeeNumber",
+                        "userAccountControl"
+                    ],
+                    "page_size": 500
+                }
+            },
+            {
+                "id": "computers",
+                "search": {
+                    "base": "{{ integration.options.base_dn }}",
+                    "filter": "(&(objectCategory=computer)(!(userAccountControl:1.2.840.113556.1.4.803:=2)))",
+                    "attributes": [
+                        "objectSid",
+                        "objectGUID",
+                        "name",
+                        "dNSHostName",
+                        "operatingSystem",
+                        "operatingSystemVersion",
+                        "description"
+                    ],
+                    "page_size": 500
+                },
+                "optional": true
+            }
+        ],
+        "inventory": {
+            "people": {
+                "from": "steps.users",
+                "where": "item.givenName && item.sn",
+                "match_keys": [
+                    {
+                        "value": "item.objectSid",
+                        "format": "sid:{}"
+                    },
+                    {
+                        "value": "item.objectGUID",
+                        "format": "guid:{}"
+                    }
+                ],
+                "probable_keys": [
+                    {
+                        "value": "item.mail",
+                        "format": "email:{}"
+                    }
+                ],
+                "fields": {
+                    "key": {
+                        "value": "item.objectSid",
+                        "format": "ad:{}"
+                    },
+                    "first_name": "item.givenName",
+                    "last_name": "item.sn",
+                    "display_name": "item.displayName",
+                    "email": "item.mail",
+                    "phone": "item.telephoneNumber",
+                    "mobile_phone": "item.mobile",
+                    "job_title": "item.title",
+                    "department": "item.department",
+                    "employee_code": "item.employeeID || item.employeeNumber",
+                    "company": "item.company",
+                    "account": "item.sAMAccountName",
+                    "active": {
+                        "value": "item.userAccountControl",
+                        "bit_clear": 2
+                    },
+                    "facts": {
+                        "account": "item.sAMAccountName",
+                        "upn": "item.userPrincipalName"
+                    }
+                }
+            },
+            "devices": {
+                "from": "steps.computers",
+                "fields": {
+                    "key": {
+                        "value": "item.objectSid",
+                        "format": "ad:{}"
+                    },
+                    "name": "item.name",
+                    "hostname": "item.dNSHostName",
+                    "os_name": {
+                        "template": "{{ item.operatingSystem }} {{ item.operatingSystemVersion }}"
+                    },
+                    "device_type": "contains(item.operatingSystem || '', 'Server') && 'server' || 'workstation'",
+                    "facts": {
+                        "description": "item.description"
+                    }
+                }
+            }
+        }
+    }
+}

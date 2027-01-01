@@ -1,0 +1,179 @@
+{
+    "id": "tpl-entra-id",
+    "protocol": "http",
+    "credential_kind": "oauth_client",
+    "default_port": 443,
+    "definition": {
+        "hosts": [
+            "login.microsoftonline.com"
+        ],
+        "auth": {
+            "type": "login",
+            "login": {
+                "url": "https://login.microsoftonline.com/{{ credential.options.tenant_id }}/oauth2/v2.0/token",
+                "form": true,
+                "body": {
+                    "grant_type": "client_credentials",
+                    "client_id": "{{ credential.username }}",
+                    "client_secret": "{{ credential.secret.client_secret }}",
+                    "scope": "https://graph.microsoft.com/.default"
+                },
+                "token": {
+                    "body": "access_token"
+                }
+            },
+            "session_headers": {
+                "Authorization": "Bearer {{ session.token }}"
+            }
+        },
+        "steps": [
+            {
+                "id": "users",
+                "path": "/v1.0/users?$select=id,givenName,surname,displayName,mail,userPrincipalName,businessPhones,mobilePhone,jobTitle,department,companyName,employeeId,accountEnabled,userType,onPremisesSyncEnabled,onPremisesSecurityIdentifier,onPremisesImmutableId&$top=999",
+                "select": "value",
+                "paginate": {
+                    "next": "\"@odata.nextLink\"",
+                    "max_pages": 500
+                }
+            },
+            {
+                "id": "devices",
+                "path": "/v1.0/devices?$select=id,deviceId,displayName,operatingSystem,operatingSystemVersion,manufacturer,model,accountEnabled,trustType&$top=999",
+                "select": "value",
+                "paginate": {
+                    "next": "\"@odata.nextLink\"",
+                    "max_pages": 500
+                },
+                "optional": true
+            },
+            {
+                "id": "managed",
+                "path": "/v1.0/deviceManagement/managedDevices?$select=id,azureADDeviceId,deviceName,serialNumber,manufacturer,model,userPrincipalName",
+                "select": "value",
+                "paginate": {
+                    "next": "\"@odata.nextLink\"",
+                    "max_pages": 500
+                },
+                "optional": true
+            }
+        ],
+        "inventory": {
+            "people": {
+                "from": "steps.users",
+                "where": "item.userType != 'Guest' && (item.givenName && item.surname || item.displayName)",
+                "match_keys": [
+                    {
+                        "value": "item.onPremisesSecurityIdentifier",
+                        "format": "sid:{}"
+                    },
+                    {
+                        "value": "item.onPremisesImmutableId",
+                        "decode": "guid_base64",
+                        "format": "guid:{}"
+                    }
+                ],
+                "probable_keys": [
+                    {
+                        "value": "item.mail",
+                        "format": "email:{}"
+                    }
+                ],
+                "fields": {
+                    "key": {
+                        "value": "item.id",
+                        "format": "entra:{}"
+                    },
+                    "first_name": "item.givenName",
+                    "last_name": "item.surname",
+                    "display_name": "item.displayName",
+                    "email": "item.mail",
+                    "phone": "item.businessPhones[0]",
+                    "mobile_phone": "item.mobilePhone",
+                    "job_title": "item.jobTitle",
+                    "department": "item.department",
+                    "employee_code": "item.employeeId",
+                    "company": "item.companyName",
+                    "account": "item.userPrincipalName",
+                    "active": "item.accountEnabled",
+                    "synced": "item.onPremisesSyncEnabled == `true`",
+                    "facts": {
+                        "upn": "item.userPrincipalName"
+                    }
+                }
+            },
+            "devices": {
+                "from": "steps.devices",
+                "where": "item.accountEnabled",
+                "fields": {
+                    "key": {
+                        "value": "item.deviceId",
+                        "format": "entra:{}"
+                    },
+                    "name": "item.displayName",
+                    "os_name": {
+                        "template": "{{ item.operatingSystem }} {{ item.operatingSystemVersion }}"
+                    },
+                    "manufacturer": {
+                        "value": "item.deviceId",
+                        "lookup": [
+                            {
+                                "in": "steps.managed",
+                                "key": "azureADDeviceId",
+                                "select": "manufacturer"
+                            }
+                        ],
+                        "default": ""
+                    },
+                    "model": {
+                        "value": "item.deviceId",
+                        "lookup": [
+                            {
+                                "in": "steps.managed",
+                                "key": "azureADDeviceId",
+                                "select": "model"
+                            }
+                        ]
+                    },
+                    "serial_number": {
+                        "value": "item.deviceId",
+                        "lookup": [
+                            {
+                                "in": "steps.managed",
+                                "key": "azureADDeviceId",
+                                "select": "serialNumber"
+                            }
+                        ]
+                    },
+                    "primary_user": {
+                        "value": "item.deviceId",
+                        "lookup": [
+                            {
+                                "in": "steps.managed",
+                                "key": "azureADDeviceId",
+                                "select": "userPrincipalName"
+                            }
+                        ]
+                    },
+                    "device_type": {
+                        "value": "item.operatingSystem",
+                        "map": {
+                            "Windows": "workstation",
+                            "MacMDM": "notebook",
+                            "macOS": "notebook",
+                            "iOS": "mobile",
+                            "IPhone": "mobile",
+                            "iPadOS": "mobile",
+                            "IPad": "mobile",
+                            "Android": "mobile",
+                            "AndroidForWork": "mobile"
+                        },
+                        "map_only": true
+                    },
+                    "facts": {
+                        "join_type": "item.trustType"
+                    }
+                }
+            }
+        }
+    }
+}
