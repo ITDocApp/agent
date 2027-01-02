@@ -54,7 +54,7 @@ is readable only by administrators; the agent refuses to start if it cannot prot
 ```
 docker run -d --name itdoc-agent --network host --cap-add NET_RAW \
   -e ITDOC_SERVER_URL=https://itdoc.example.com/api/v1 -e ITDOC_API_KEY=itd_ak_... \
-  -v itdoc-agent:/data ghcr.io/itdocapp/agent:0.1.0-alpha
+  -v itdoc-agent:/data ghcr.io/itdocapp/agent:0.1.1-alpha
 ```
 
 `--network host` lets it see MAC addresses of local networks, `NET_RAW` allows ICMP ping. In
