@@ -155,13 +155,13 @@ func hostClient(t *testing.T, routes map[string]*httptest.Server) func(string) (
 			t.Fatalf("unexpected host %s", host)
 		}
 		target, _ := url.Parse(server.URL)
-		client := server.Client()
-		next := client.Transport
-		client.Transport = roundTripper(func(request *http.Request) (*http.Response, error) {
+		// server.Client() is shared by every caller: wrap its transport in a new
+		// client instead of changing it, or parallel steps race on it.
+		next := server.Client().Transport
+		return &http.Client{Transport: roundTripper(func(request *http.Request) (*http.Response, error) {
 			request.URL.Host = target.Host
 			return next.RoundTrip(request)
-		})
-		return client, nil
+		})}, nil
 	}
 }
 
