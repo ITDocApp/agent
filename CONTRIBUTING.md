@@ -34,6 +34,18 @@ code is organised and how to check their work. You stay responsible for what you
 A maintainer reviews every pull request. We look at correctness, security, tests and
 whether the change follows AGENTS.md. CI must be green before merging.
 
+## Branches and releases
+
+- Every change has a branch of its own (for example `fix/rack-view-scroll`, `feat/snmp-v3`,
+  `docs/install-docker`) and reaches `main` through a pull request. Nobody pushes to `main`
+  directly.
+- CI runs on every push to every branch and on every pull request: checks and tests only,
+  no image is built.
+- A release is a tag `vX.Y.Z` on `main` (with a suffix, such as `-alpha` or `-rc.1`, for a
+  pre-release), set only when CI is green on that commit. The release workflow runs the same
+  checks again and builds the images and the release files only if they pass. Backend,
+  frontend and agent always get the same tag.
+
 ## License of contributions
 
 Contributions are welcome from everyone, with no agreement to sign. By opening a pull request you

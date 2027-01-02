@@ -84,6 +84,14 @@ component.
 - Keep the agent API compatible: agents of older versions still talk to newer ITDoc
   servers, and newer agents must cope with fields an older server does not send.
 
+## Branches and releases
+
+- Work on a branch of its own for each change, never on `main`, and open a pull request.
+- Do not create or move release tags: a maintainer tags `main` when CI is green on that
+  commit, with the same tag on backend, frontend and agent.
+- CI never builds images; only the release workflow does, for a tag, after the checks pass.
+  Keep it that way when you change `.github/workflows/`.
+
 ## What not to do
 
 - Do not add telemetry or calls to any host other than the configured ITDoc server and the

@@ -1,6 +1,6 @@
 name: release
 
-# main: image ghcr.io/itdocapp/agent:edge (and :sha-<commit>).
+# Only for a release tag, and only after the CI checks pass on the tagged commit.
 # Tag vX.Y.Z: image :X.Y.Z, :X.Y and :latest, and a GitHub release with the
 # binaries of every platform and, when the AGENT_RELEASE_KEY secret is set, the
 # signed update manifest (manifest.json) that installations relay to their agents
@@ -12,7 +12,6 @@ name: release
 
 on:
   push:
-    branches: [main]
     tags: ['v*.*.*']
 
 permissions:
@@ -27,8 +26,15 @@ env:
   IMAGE: ghcr.io/itdocapp/agent
 
 jobs:
+  ci:
+    name: Checks
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+
   image:
     name: Image
+    needs: ci
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -59,7 +65,6 @@ jobs:
             type=semver,pattern={{major}}.{{minor}}
             # :latest only for stable versions: a tag with a suffix (v0.1.0-alpha) is a pre-release.
             type=raw,value=latest,enable=${{ startsWith(github.ref, 'refs/tags/v') && !contains(github.ref_name, '-') }}
-            type=edge,branch=main
             type=sha,format=short
           labels: |
             org.opencontainers.image.title=ITDoc agent
@@ -94,6 +99,7 @@ jobs:
 
   binaries:
     name: Binaries and release
+    needs: ci
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:
